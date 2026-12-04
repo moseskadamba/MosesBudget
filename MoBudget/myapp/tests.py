@@ -4,7 +4,34 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Category, Expense
+from .models import AccountBalance, Category, Expense
+
+
+class AccountBalanceDashboardTests(TestCase):
+	def setUp(self):
+		self.user = get_user_model().objects.create_user(username='account-user', password='test-pass')
+		self.client.force_login(self.user)
+		AccountBalance.objects.create(
+			user=self.user,
+			account_name='Checking',
+			account_type='bank',
+			balance='125.50',
+		)
+		AccountBalance.objects.create(
+			user=self.user,
+			account_name='Job Funds',
+			account_type='jobs',
+			balance='75.25',
+		)
+
+	def test_dashboard_shows_total_and_accessible_balances(self):
+		response = self.client.get(reverse('expenses:account_dashboard_main'))
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.context['total_balance'], 200.75)
+		self.assertEqual(response.context['accessible_balance'], 125.5)
+		self.assertContains(response, 'Total Funds')
+		self.assertContains(response, 'Accessible Money')
 
 
 class ExpenseAmountSortingTests(TestCase):

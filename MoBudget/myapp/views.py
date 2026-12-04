@@ -1598,6 +1598,9 @@ def report_earnings_csv(request):
 def account_dashboard(request):
     accounts = AccountBalance.objects.filter(user=request.user)
     total_balance = accounts.aggregate(Sum('balance'))['balance__sum'] or 0
+    accessible_balance = accounts.exclude(account_type='jobs').aggregate(
+        Sum('balance')
+    )['balance__sum'] or 0
 
     # 1. Grab activity logs
     activity_log = AccountHistory.objects.filter(
@@ -1624,6 +1627,7 @@ def account_dashboard(request):
     context = {
         'accounts': accounts,
         'total_balance': total_balance,
+        'accessible_balance': accessible_balance,
         'activity_log': activity_log,
         'form': form,
     }

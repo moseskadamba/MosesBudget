@@ -28,10 +28,22 @@
         </button>
     </div>
 
-    <div class="card border-0 shadow-sm mb-4" style="border-radius: 15px; background: linear-gradient(45deg, #0d6efd, #0a58ca);">
-        <div class="card-body p-4 text-white text-center">
-            <h6 class="text-uppercase tracking-wider opacity-75 small fw-bold">Total Liquid Balance Across Accounts</h6>
-            <h1 class="display-4 fw-bold mb-0">Ksh. {{ total_balance|floatformat:2 }}</h1>
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100" style="border-radius: 15px; background: linear-gradient(45deg, #0d6efd, #0a58ca);">
+                <div class="card-body p-4 text-white text-center">
+                    <h6 class="text-uppercase tracking-wider opacity-75 small fw-bold">Total Funds</h6>
+                    <h1 class="display-4 fw-bold mb-0">Ksh. {{ total_balance|floatformat:2 }}</h1>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm h-100" style="border-radius: 15px; background: linear-gradient(45deg, #198754, #146c43);">
+                <div class="card-body p-4 text-white text-center">
+                    <h6 class="text-uppercase tracking-wider opacity-75 small fw-bold">Accessible Money</h6>
+                    <h1 class="display-4 fw-bold mb-0">Ksh. {{ accessible_balance|floatformat:2 }}</h1>
+                </div>
+            </div>
         </div>
     </div>
 
