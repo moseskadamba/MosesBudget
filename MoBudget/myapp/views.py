@@ -1475,6 +1475,59 @@ def report_expenses_csv(request):
 
 @login_required
 def earning_reports(request):
+    details_period = request.GET.get('details_period')
+    if details_period:
+        details_filter = request.GET.get('details_filter', 'daily')
+        if details_filter not in {'daily', 'weekly', 'monthly', 'yearly'}:
+            return JsonResponse({'error': 'Invalid report period.'}, status=400)
+
+        try:
+            period_start = datetime.date.fromisoformat(details_period)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid report date.'}, status=400)
+
+        period_earnings = Earning.objects.filter(user=request.user).select_related('source')
+        status_filter = request.GET.get('status', 'all')
+        year_filter = request.GET.get('year')
+        month_filter = request.GET.get('month')
+        if status_filter != 'all':
+            period_earnings = period_earnings.filter(status=status_filter)
+        if year_filter and year_filter.isdigit():
+            period_earnings = period_earnings.filter(date__year=year_filter)
+        if month_filter and month_filter.isdigit():
+            period_earnings = period_earnings.filter(date__month=month_filter)
+
+        if details_filter == 'daily':
+            period_earnings = period_earnings.filter(date=period_start)
+            period_title = period_start.strftime('%B %d, %Y')
+        elif details_filter == 'weekly':
+            period_end = period_start + timedelta(days=6)
+            period_earnings = period_earnings.filter(date__range=(period_start, period_end))
+            period_title = f"{period_start.strftime('%b %d')} - {period_end.strftime('%b %d, %Y')}"
+        elif details_filter == 'monthly':
+            period_earnings = period_earnings.filter(date__year=period_start.year, date__month=period_start.month)
+            period_title = period_start.strftime('%B %Y')
+        else:
+            period_earnings = period_earnings.filter(date__year=period_start.year)
+            period_title = period_start.strftime('%Y')
+
+        period_earnings = period_earnings.order_by('date', 'created_at')
+        total_amount = period_earnings.aggregate(total=Sum('amount'))['total'] or 0
+        return JsonResponse({
+            'title': period_title,
+            'total': f'{total_amount * 125:.2f}',
+            'items': [
+                {
+                    'date': earning.date.strftime('%b %d, %Y'),
+                    'source': earning.source.name if earning.source else 'Source',
+                    'description': earning.description or '',
+                    'status': earning.get_status_display(),
+                    'amount': f'{earning.amount * 125:.2f}',
+                }
+                for earning in period_earnings
+            ],
+        })
+
     filter_type = request.GET.get('filter', 'daily')
     status_filter = request.GET.get('status', 'all')
     year_filter = request.GET.get('year')

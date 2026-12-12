@@ -150,6 +150,87 @@ class EarningChartFilterTests(TestCase):
 		self.assertContains(response, 'id="earning-chart-empty"')
 
 
+class EarningReportDetailsTests(TestCase):
+	def setUp(self):
+		self.user = get_user_model().objects.create_user(username='earning-report-user', password='test-pass')
+		self.client.force_login(self.user)
+		self.source = Source.objects.create(user=self.user, name='Salary')
+		self.url = reverse('expenses:earning_reports')
+		Earning.objects.create(
+			user=self.user,
+			source=self.source,
+			amount='10.00',
+			description='March pay',
+			status='paid',
+			date=date(2026, 3, 10),
+		)
+		Earning.objects.create(
+			user=self.user,
+			source=self.source,
+			amount='5.00',
+			description='Side work',
+			status='in_progress',
+			date=date(2026, 3, 12),
+		)
+		Earning.objects.create(
+			user=self.user,
+			source=self.source,
+			amount='30.00',
+			description='April pay',
+			status='paid',
+			date=date(2026, 4, 1),
+		)
+		Earning.objects.create(
+			user=self.user,
+			source=self.source,
+			amount='40.00',
+			description='Last year pay',
+			status='paid',
+			date=date(2025, 3, 10),
+		)
+
+	def test_period_details_include_matching_earnings_and_status(self):
+		periods = [
+			('daily', '2026-03-10', ['March pay']),
+			('weekly', '2026-03-09', ['March pay', 'Side work']),
+			('monthly', '2026-03-01', ['March pay', 'Side work']),
+			('yearly', '2026-01-01', ['March pay', 'Side work', 'April pay']),
+		]
+
+		for filter_type, period, expected_descriptions in periods:
+			with self.subTest(filter_type=filter_type):
+				response = self.client.get(self.url, {
+					'details_filter': filter_type,
+					'details_period': period,
+					'status': 'all',
+				}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+				self.assertEqual(response.status_code, 200)
+				items = response.json()['items']
+				self.assertEqual([item['description'] for item in items], expected_descriptions)
+				self.assertEqual(items[0]['source'], 'Salary')
+				self.assertEqual(items[0]['status'], 'Paid')
+				self.assertEqual(items[0]['amount'], '1250.00')
+
+	def test_details_respect_selected_status(self):
+		response = self.client.get(self.url, {
+			'details_filter': 'monthly',
+			'details_period': '2026-03-01',
+			'status': 'paid',
+		}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual([item['description'] for item in response.json()['items']], ['March pay'])
+
+	def test_only_period_rows_are_clickable(self):
+		response = self.client.get(self.url, {'filter': 'daily'})
+		content = response.content.decode()
+
+		self.assertEqual(response.status_code, 200)
+		self.assertIn('class="earning-report-row" data-period="2026-03-10"', content)
+		self.assertIn('<thead class="table-light">\n                    <tr>', content)
+
+
 class ExpenseAmountSortingTests(TestCase):
 	def setUp(self):
 		self.user = get_user_model().objects.create_user(username='sort-user', password='test-pass')

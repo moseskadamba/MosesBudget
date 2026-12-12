@@ -110,7 +110,7 @@
                 </thead>
                 <tbody>
                     {% for item in report_data %}
-                    <tr>
+                    <tr class="earning-report-row" data-period="{{ item.period|date:'Y-m-d' }}" data-period-type="{{ filter_type }}" data-status="{{ status_filter }}" data-year="{{ year_filter|default:'' }}" data-month="{{ month_filter|default:'' }}" tabindex="0" role="button" aria-label="Show earning details for {{ item.period|date:'M d, Y' }}" style="cursor: pointer;">
                         <td class="fw-medium">
                             {% if filter_type == 'daily' %}
                                 {{ item.period|date:"M d, Y" }}
@@ -129,6 +129,38 @@
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+    </div>
+    <div class="modal fade" id="earningPeriodModal" tabindex="-1" aria-labelledby="earningPeriodModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="earningPeriodModalLabel">Earning details</h5>
+                        <div class="small text-muted">Period total: <span id="earning-period-total">Ksh. 0.00</span></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="earning-period-error" class="alert alert-danger d-none" role="alert"></div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Source</th>
+                                    <th>Description</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody id="earning-period-items">
+                                <tr><td colspan="5" class="text-center text-muted py-4">Select a report row to view earnings.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-center mt-4 bg-white p-3 shadow-sm" style="border-radius: 12px;">
@@ -176,4 +208,84 @@
         {% endif %}
     </div>
 </div>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const modalElement = document.getElementById('earningPeriodModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        const modalTitle = document.getElementById('earningPeriodModalLabel');
+        const modalTotal = document.getElementById('earning-period-total');
+        const modalItems = document.getElementById('earning-period-items');
+        const modalError = document.getElementById('earning-period-error');
+        let detailRequest;
+
+        async function showEarningDetails(row) {
+            if (detailRequest) detailRequest.abort();
+            detailRequest = new AbortController();
+            modalTitle.textContent = 'Loading earnings...';
+            modalTotal.textContent = 'Ksh. 0.00';
+            modalError.classList.add('d-none');
+            modalItems.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Loading...</td></tr>';
+            modal.show();
+
+            const params = new URLSearchParams({
+                details_period: row.dataset.period,
+                details_filter: row.dataset.periodType,
+                status: row.dataset.status,
+                year: row.dataset.year,
+                month: row.dataset.month,
+            });
+
+            try {
+                const response = await fetch(`${window.location.pathname}?${params}`, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: detailRequest.signal,
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Unable to load earnings.');
+
+                modalTitle.textContent = `Earnings: ${data.title}`;
+                modalTotal.textContent = `Ksh. ${Number(data.total).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                modalItems.replaceChildren();
+
+                if (!data.items.length) {
+                    modalItems.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No earnings found for this period.</td></tr>';
+                    return;
+                }
+
+                data.items.forEach(function(item) {
+                    const rowElement = document.createElement('tr');
+                    [item.date, item.source, item.description || '—', item.status].forEach(function(value) {
+                        const cell = document.createElement('td');
+                        cell.textContent = value;
+                        rowElement.appendChild(cell);
+                    });
+                    const amountCell = document.createElement('td');
+                    amountCell.className = 'text-end fw-semibold text-success';
+                    amountCell.textContent = `Ksh. ${Number(item.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                    rowElement.appendChild(amountCell);
+                    modalItems.appendChild(rowElement);
+                });
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                modalTitle.textContent = 'Earning details';
+                modalItems.replaceChildren();
+                modalError.textContent = error.message;
+                modalError.classList.remove('d-none');
+            }
+        }
+
+        document.addEventListener('click', function(event) {
+            const row = event.target.closest('.earning-report-row');
+            if (row) showEarningDetails(row);
+        });
+
+        document.addEventListener('keydown', function(event) {
+            const row = event.target.closest('.earning-report-row');
+            if (row && (event.key === 'Enter' || event.key === ' ')) {
+                event.preventDefault();
+                showEarningDetails(row);
+            }
+        });
+    });
+</script>
 {% endblock %}
