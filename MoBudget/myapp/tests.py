@@ -3,8 +3,9 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from .models import AccountBalance, Category, Expense
+from .models import AccountBalance, Category, Earning, Expense, Source
 
 
 class AccountBalanceDashboardTests(TestCase):
@@ -111,6 +112,42 @@ class DailyLedgerPaginationTests(TestCase):
 
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.context['ledger_data'].paginator.per_page, 10)
+
+
+class EarningChartFilterTests(TestCase):
+	def setUp(self):
+		self.user = get_user_model().objects.create_user(username='earning-chart-user', password='test-pass')
+		self.client.force_login(self.user)
+		self.source = Source.objects.create(user=self.user, name='Salary')
+		self.url = reverse('expenses:earning_list')
+
+	def test_year_filter_returns_only_current_year_chart_data(self):
+		current_year = timezone.now().year
+		Earning.objects.create(
+			user=self.user,
+			source=self.source,
+			amount='125.00',
+			date=date(current_year, 1, 1),
+		)
+		Earning.objects.create(
+			user=self.user,
+			source=self.source,
+			amount='75.00',
+			date=date(current_year - 1, 12, 31),
+		)
+
+		response = self.client.get(self.url, {'timeframe': 'year'})
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.context['chart_labels'], ['Salary'])
+		self.assertEqual(response.context['chart_values'], [15625.0])
+
+	def test_chart_canvas_is_present_when_initial_filter_has_no_data(self):
+		response = self.client.get(self.url)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertContains(response, '<canvas id="earningChart"></canvas>')
+		self.assertContains(response, 'id="earning-chart-empty"')
 
 
 class ExpenseAmountSortingTests(TestCase):

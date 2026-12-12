@@ -206,7 +206,7 @@
 
                     </div>
                 </div>
-                <div id="transaction-list" data-chart-labels='{{ chart_labels|safe|default:'[]' }}' data-chart-values='{{ chart_values|safe|default:'[]' }}'>
+                <div id="transaction-list" data-chart-labels="{{ chart_labels_json }}" data-chart-values="{{ chart_values_json }}">
 
                     {% if earnings.object_list %}
 
@@ -337,15 +337,10 @@
         <div class="col-lg-4 mb-4">
             <div class="table-container shadow-sm text-center">
                 <h5 class="fw-bold mb-4">Earning Analysis</h5>
-                {% if chart_values %}
                 <div style="position: relative; height: 350px; width: 100%;">
                     <canvas id="earningChart"></canvas>
+                    <p id="earning-chart-empty" class="text-muted mb-0 {% if chart_values %}d-none{% else %}d-flex{% endif %}" style="position: absolute; inset: 0; align-items: center; justify-content: center; pointer-events: none;">No data available for the chart.</p>
                 </div>
-                {% else %}
-                <div class="py-5">
-                    <p class="text-muted">No data available for the chart.</p>
-                </div>
-                {% endif %}
             </div>
         </div>
     </div>
@@ -430,7 +425,6 @@
         // ==========================================
         const chartCanvas = document.getElementById('earningChart');
         window.myEarningChart = null;
-        let myEarningChart = null; // Store chart instance in scope to update later
 
         // Helper function to generate an elegant HSL color palette
         function generatePalette(count) {
@@ -443,48 +437,55 @@
 
         if (chartCanvas) {
             const ctx = chartCanvas.getContext('2d');
-            const rawLabels = {{ chart_labels|safe|default:"[]" }};
-            const labelCount = rawLabels.length;
+            const chartDataElement = document.getElementById('transaction-list');
+            const rawLabels = JSON.parse(chartDataElement?.dataset.chartLabels || '[]');
+            const rawValues = JSON.parse(chartDataElement?.dataset.chartValues || '[]');
 
-            if (labelCount > 0) {
-                window.myEarningChart = new Chart(ctx, {
-                    type: 'doughnut',
-                    data: {
-                        labels: rawLabels,
-                        datasets: [{
-                            data: {{ chart_values|safe|default:"[]" }},
-                            backgroundColor: generatePalette(labelCount),
-                            borderColor: '#ffffff',
-                            borderWidth: 2
-                        }]
-                    },
-                    plugins: [ChartDataLabels],
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: {
-                                position: 'bottom',
-                                labels: {
-                                    usePointStyle: true,
-                                    padding: 20
-                                }
+            window.myEarningChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: rawLabels,
+                    datasets: [{
+                        data: rawValues,
+                        backgroundColor: generatePalette(rawLabels.length),
+                        borderColor: '#ffffff',
+                        borderWidth: 2
+                    }]
+                },
+                plugins: [ChartDataLabels],
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                usePointStyle: true,
+                                padding: 20
                             },
-                            datalabels: {
-                                color: '#ffffff',
-                                font: { weight: 'bold', size: 11 },
-                                formatter: (value, context) => {
-                                    let sum = 0;
-                                    let dataArr = context.chart.data.datasets[0].data;
-                                    dataArr.forEach(data => sum += Number(data));
-                                    if (sum === 0) return "0%";
-                                    return (value * 100 / sum).toFixed(1) + "%";
-                                }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: context => `Ksh. ${Number(context.raw).toLocaleString(undefined, {
+                                    minimumFractionDigits: 2,
+                                    maximumFractionDigits: 2
+                                })}`
+                            }
+                        },
+                        datalabels: {
+                            color: '#ffffff',
+                            font: { weight: 'bold', size: 11 },
+                            formatter: (value, context) => {
+                                let sum = 0;
+                                let dataArr = context.chart.data.datasets[0].data;
+                                dataArr.forEach(data => sum += Number(data));
+                                if (sum === 0) return "0%";
+                                return (value * 100 / sum).toFixed(1) + "%";
                             }
                         }
                     }
-                });
-            }
+                }
+            });
         }
 
         // ==========================================
@@ -598,7 +599,7 @@
                     const rawLabels = incomingContent.getAttribute('data-chart-labels');
                     const rawValues = incomingContent.getAttribute('data-chart-values');
 
-                    if (rawLabels && rawValues) {
+                    if (rawLabels !== null && rawValues !== null) {
                         const labels = JSON.parse(rawLabels);
                         const values = JSON.parse(rawValues);
 
@@ -606,6 +607,9 @@
                         window.myEarningChart.data.datasets[0].data = values;
                         window.myEarningChart.data.datasets[0].backgroundColor = generatePalette(labels.length);
                         window.myEarningChart.update(); // Redraw chart
+
+                        const emptyState = document.getElementById('earning-chart-empty');
+                        if (emptyState) emptyState.classList.toggle('d-none', labels.length > 0);
                     }
                 }
             })

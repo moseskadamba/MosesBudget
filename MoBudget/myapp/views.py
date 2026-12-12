@@ -1080,7 +1080,7 @@ def earning_list(request):
         .order_by('source__name')
     )
     chart_labels = [item['source__name'] or 'Source' for item in chart_data]
-    chart_values = [float(item['total']) for item in chart_data]
+    chart_values = [float(item['total'] * EXCHANGE_RATE) for item in chart_data]
 
     # --- 5. WEEK TOTALS & MAIN TOTALS ---
     start_of_week = now - timedelta(days=now.weekday())
@@ -1120,6 +1120,8 @@ def earning_list(request):
         'week_total': week_total,
         'chart_labels': chart_labels,
         'chart_values': chart_values,
+        'chart_labels_json': json.dumps(chart_labels),
+        'chart_values_json': json.dumps(chart_values),
         'per_page': int(per_page),
         'earning_form': earning_form,
     }
