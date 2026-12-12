@@ -1297,6 +1297,48 @@ def edit_source(request, pk):
 
 @login_required
 def expense_reports(request):
+    details_period = request.GET.get('details_period')
+    if details_period:
+        details_filter = request.GET.get('details_filter', 'daily')
+        if details_filter not in {'daily', 'weekly', 'monthly', 'yearly'}:
+            return JsonResponse({'error': 'Invalid report period.'}, status=400)
+
+        try:
+            period_start = datetime.date.fromisoformat(details_period)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid report date.'}, status=400)
+
+        period_expenses = Expense.objects.filter(user=request.user).select_related('category')
+        if details_filter == 'daily':
+            period_expenses = period_expenses.filter(date=period_start)
+            period_title = period_start.strftime('%B %d, %Y')
+        elif details_filter == 'weekly':
+            period_end = period_start + timedelta(days=6)
+            period_expenses = period_expenses.filter(date__range=(period_start, period_end))
+            period_title = f"{period_start.strftime('%b %d')} - {period_end.strftime('%b %d, %Y')}"
+        elif details_filter == 'monthly':
+            period_expenses = period_expenses.filter(date__year=period_start.year, date__month=period_start.month)
+            period_title = period_start.strftime('%B %Y')
+        else:
+            period_expenses = period_expenses.filter(date__year=period_start.year)
+            period_title = period_start.strftime('%Y')
+
+        period_expenses = period_expenses.order_by('date', 'created_at')
+        total_amount = period_expenses.aggregate(total=Sum('amount'))['total'] or 0
+        return JsonResponse({
+            'title': period_title,
+            'total': f'{total_amount:.2f}',
+            'items': [
+                {
+                    'date': expense.date.strftime('%b %d, %Y'),
+                    'amount': f'{expense.amount:.2f}',
+                    'category': expense.category.name if expense.category else 'Uncategorized',
+                    'description': expense.description or '',
+                }
+                for expense in period_expenses
+            ],
+        })
+
     # 1. Capture query parameter filters from the request URL
     filter_type = request.GET.get('filter', 'daily')
     year_filter = request.GET.get('year')

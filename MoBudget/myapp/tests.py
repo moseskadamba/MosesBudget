@@ -189,6 +189,59 @@ class ExpenseMonthYearFilteringTests(TestCase):
 		self.assertContains(response, 'value="2026"')
 		self.assertNotContains(response, '2,026')
 
+
+class ExpenseReportDetailsTests(TestCase):
+	def setUp(self):
+		self.user = get_user_model().objects.create_user(username='report-detail-user', password='test-pass')
+		self.client.force_login(self.user)
+		self.category = Category.objects.create(user=self.user, name='Groceries')
+		self.url = reverse('expenses:expense_reports')
+		self.expenses = [
+			Expense.objects.create(user=self.user, amount='12.50', category=self.category, description='Apples', date=date(2026, 3, 10)),
+			Expense.objects.create(user=self.user, amount='8.00', category=self.category, description='Bread', date=date(2026, 3, 12)),
+			Expense.objects.create(user=self.user, amount='30.00', category=self.category, description='Other month', date=date(2026, 4, 1)),
+			Expense.objects.create(user=self.user, amount='40.00', category=self.category, description='Other year', date=date(2025, 3, 10)),
+		]
+
+	def test_period_details_include_matching_expense_fields_for_each_granularity(self):
+		periods = [
+			('daily', '2026-03-10', ['Apples']),
+			('weekly', '2026-03-09', ['Apples', 'Bread']),
+			('monthly', '2026-03-01', ['Apples', 'Bread']),
+			('yearly', '2026-01-01', ['Apples', 'Bread', 'Other month']),
+		]
+
+		for filter_type, period, expected_descriptions in periods:
+			with self.subTest(filter_type=filter_type):
+				response = self.client.get(self.url, {
+					'details_filter': filter_type,
+					'details_period': period,
+				}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+
+				self.assertEqual(response.status_code, 200)
+				items = response.json()['items']
+				self.assertEqual([item['description'] for item in items], expected_descriptions)
+				self.assertEqual(items[0]['category'], 'Groceries')
+				self.assertEqual(items[0]['amount'], '12.50')
+				self.assertEqual(items[0]['date'], 'Mar 10, 2026')
+
+	def test_invalid_period_details_are_rejected(self):
+		response = self.client.get(self.url, {
+			'details_filter': 'daily',
+			'details_period': 'not-a-date',
+		})
+
+		self.assertEqual(response.status_code, 400)
+		self.assertIn('error', response.json())
+
+	def test_only_period_data_rows_are_clickable(self):
+		response = self.client.get(self.url, {'filter': 'daily'})
+		content = response.content.decode()
+
+		self.assertEqual(response.status_code, 200)
+		self.assertIn('<thead class="table-light">\n                    <tr>', content)
+		self.assertIn('class="expense-report-row" data-period="2026-03-10"', content)
+
 	def test_chart_canvas_is_rendered_when_filter_has_no_data(self):
 		response = self.client.get(reverse('expenses:home'), {'month': '1', 'year': '1900'})
 
