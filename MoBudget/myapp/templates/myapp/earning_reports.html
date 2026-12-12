@@ -151,7 +151,11 @@
                                     <th>Source</th>
                                     <th>Description</th>
                                     <th>Status</th>
-                                    <th class="text-end">Amount</th>
+                                    <th class="text-end" aria-sort="none">
+                                        <button type="button" id="earning-amount-sort" class="btn btn-link p-0 text-dark text-decoration-none fw-semibold">
+                                            Amount <i class="bi bi-arrow-down-up ms-1" aria-hidden="true"></i>
+                                        </button>
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody id="earning-period-items">
@@ -216,7 +220,20 @@
         const modalTotal = document.getElementById('earning-period-total');
         const modalItems = document.getElementById('earning-period-items');
         const modalError = document.getElementById('earning-period-error');
+        const amountSortHeader = document.getElementById('earning-amount-sort');
         let detailRequest;
+
+        amountSortHeader.addEventListener('click', function() {
+            const header = amountSortHeader.closest('th');
+            const direction = header.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+            const rows = Array.from(modalItems.querySelectorAll('tr[data-amount]'));
+            rows.sort(function(left, right) {
+                const difference = Number(left.dataset.amount) - Number(right.dataset.amount);
+                return direction === 'ascending' ? difference : -difference;
+            });
+            modalItems.append(...rows);
+            header.setAttribute('aria-sort', direction);
+        });
 
         async function showEarningDetails(row) {
             if (detailRequest) detailRequest.abort();
@@ -224,6 +241,7 @@
             modalTitle.textContent = 'Loading earnings...';
             modalTotal.textContent = 'Ksh. 0.00';
             modalError.classList.add('d-none');
+            amountSortHeader.closest('th').setAttribute('aria-sort', 'none');
             modalItems.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Loading...</td></tr>';
             modal.show();
 
@@ -254,6 +272,7 @@
 
                 data.items.forEach(function(item) {
                     const rowElement = document.createElement('tr');
+                    rowElement.dataset.amount = item.amount;
                     [item.date, item.source, item.description || '—', item.status].forEach(function(value) {
                         const cell = document.createElement('td');
                         cell.textContent = value;

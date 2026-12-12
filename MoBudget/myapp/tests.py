@@ -229,6 +229,7 @@ class EarningReportDetailsTests(TestCase):
 		self.assertEqual(response.status_code, 200)
 		self.assertIn('class="earning-report-row" data-period="2026-03-10"', content)
 		self.assertIn('<thead class="table-light">\n                    <tr>', content)
+		self.assertContains(response, 'id="earning-amount-sort"')
 
 
 class ExpenseAmountSortingTests(TestCase):
@@ -322,6 +323,7 @@ class ExpenseReportDetailsTests(TestCase):
 		self.assertEqual(response.status_code, 200)
 		self.assertIn('<thead class="table-light">\n                    <tr>', content)
 		self.assertIn('class="expense-report-row" data-period="2026-03-10"', content)
+		self.assertContains(response, 'id="expense-amount-sort"')
 
 	def test_chart_canvas_is_rendered_when_filter_has_no_data(self):
 		response = self.client.get(reverse('expenses:home'), {'month': '1', 'year': '1900'})
