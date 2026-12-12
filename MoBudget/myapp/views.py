@@ -1653,18 +1653,45 @@ def add_account_balance(request):
 
 @login_required
 def edit_account_balance(request, pk):
-    # Lock down the check query rules to matching primary key and authenticated requesting user
     account = get_object_or_404(AccountBalance, pk=pk, user=request.user)
 
     if request.method == 'POST':
-        account.account_name = request.POST.get('account_name')
-        account.account_type = request.POST.get('account_type')
-        account.balance = request.POST.get('balance')
-        account.notes = request.POST.get('notes')
-        account.save() # This save command fires off your AccountHistory tracking signal instantly!
+        form = AccountBalanceForm(request.POST, instance=account)
+        is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest'
 
-        account_name = account.account_name
-        messages.success(request, f"'{account_name}' was successfully updated.")
+        if form.is_valid():
+            account = form.save()
+            account_name = account.account_name
+            message = f"'{account_name}' was successfully updated."
+
+            if is_ajax:
+                accounts = AccountBalance.objects.filter(user=request.user)
+                total_balance = accounts.aggregate(Sum('balance'))['balance__sum'] or 0
+                accessible_balance = accounts.exclude(account_type='jobs').aggregate(
+                    Sum('balance')
+                )['balance__sum'] or 0
+                return JsonResponse({
+                    'status': 'success',
+                    'message': message,
+                    'account': {
+                        'id': account.pk,
+                        'name': account.account_name,
+                        'type': account.get_account_type_display(),
+                        'balance': f'{account.balance:.2f}',
+                        'last_updated': timezone.localtime(account.last_updated).strftime('%b %d, %H:%M'),
+                    },
+                    'total_balance': f'{total_balance:.2f}',
+                    'accessible_balance': f'{accessible_balance:.2f}',
+                })
+
+            messages.success(request, message)
+        elif is_ajax:
+            return JsonResponse({
+                'status': 'error',
+                'message': form.errors.as_text(),
+            }, status=400)
+        else:
+            messages.error(request, form.errors.as_text())
 
     return redirect('expenses:account_dashboard_main')
 
@@ -1728,11 +1755,15 @@ def daily_balance_ledger(request):
 
     ledger_data.reverse()
 
-    # ==========================================
-    # NEW: PAGINATION LOGIC
-    # ==========================================
-    # Show 10 ledger entries per page
-    paginator = Paginator(ledger_data, 10)
+    raw_per_page = request.GET.get('per_page', '10')
+    try:
+        per_page = int(raw_per_page)
+    except (TypeError, ValueError):
+        per_page = 10
+    if per_page not in (10, 20, 50, 100):
+        per_page = 10
+
+    paginator = Paginator(ledger_data, per_page)
 
     # Grab the current page number from the URL request parameters (e.g., /ledger/?page=2)
     page_number = request.GET.get('page')
@@ -1749,6 +1780,7 @@ def daily_balance_ledger(request):
     context = {
         'user_accounts': user_accounts,
         'ledger_data': page_obj, # Pass the paginated page object instead of the whole raw list
+        'per_page': per_page,
     }
     return render(request, 'myapp/daily_ledger.html', context)
 

@@ -33,7 +33,7 @@
             <div class="card border-0 shadow-sm h-100" style="border-radius: 15px; background: linear-gradient(45deg, #0d6efd, #0a58ca);">
                 <div class="card-body p-4 text-white text-center">
                     <h6 class="text-uppercase tracking-wider opacity-75 small fw-bold">Total Funds</h6>
-                    <h1 class="display-4 fw-bold mb-0">Ksh. {{ total_balance|floatformat:2 }}</h1>
+                    <h1 id="total-balance" class="display-4 fw-bold mb-0">Ksh. {{ total_balance|floatformat:2 }}</h1>
                 </div>
             </div>
         </div>
@@ -41,7 +41,7 @@
             <div class="card border-0 shadow-sm h-100" style="border-radius: 15px; background: linear-gradient(45deg, #198754, #146c43);">
                 <div class="card-body p-4 text-white text-center">
                     <h6 class="text-uppercase tracking-wider opacity-75 small fw-bold">Accessible Money</h6>
-                    <h1 class="display-4 fw-bold mb-0">Ksh. {{ accessible_balance|floatformat:2 }}</h1>
+                    <h1 id="accessible-balance" class="display-4 fw-bold mb-0">Ksh. {{ accessible_balance|floatformat:2 }}</h1>
                 </div>
             </div>
         </div>
@@ -65,17 +65,17 @@
                             </thead>
                             <tbody>
                                 {% for acc in accounts %}
-                                <tr>
+                                <tr id="account-row-{{ acc.id }}">
                                     <td>
-                                        <div class="fw-bold text-dark">{{ acc.account_name }}</div>
-                                        <span class="text-muted text-xs font-monospace small">Updated: {{ acc.last_updated|date:"M d, H:i" }}</span>
+                                        <div class="fw-bold text-dark account-name">{{ acc.account_name }}</div>
+                                        <span class="text-muted text-xs font-monospace small">Updated: <span class="account-updated">{{ acc.last_updated|date:"M d, H:i" }}</span></span>
                                     </td>
                                     <td>
-                                        <span class="badge bg-light text-dark border px-2 py-1 small text-capitalize">
+                                        <span class="badge bg-light text-dark border px-2 py-1 small text-capitalize account-type">
                                             {{ acc.get_account_type_display }}
                                         </span>
                                     </td>
-                                    <td class="text-end fw-bold text-success fs-5">
+                                    <td class="text-end fw-bold text-success fs-5 account-balance">
                                         Ksh. {{ acc.balance|floatformat:2 }}
                                     </td>
                                     <td class="text-center">
@@ -153,6 +153,54 @@
 
 <script>
     document.addEventListener("DOMContentLoaded", function() {
+        document.querySelectorAll('.account-edit-form').forEach(function(form) {
+            form.addEventListener('submit', async function(event) {
+                event.preventDefault();
+
+                const error = form.querySelector('.account-edit-error');
+                const submitButton = form.querySelector('[type="submit"]');
+                error.classList.add('d-none');
+                submitButton.disabled = true;
+
+                try {
+                    const formData = new FormData(form);
+                    const response = await fetch(form.action, {
+                        method: 'POST',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRFToken': formData.get('csrfmiddlewaretoken')
+                        },
+                        body: formData
+                    });
+                    const data = await response.json();
+
+                    if (!response.ok || data.status !== 'success') {
+                        throw new Error(data.message || 'Unable to update this account.');
+                    }
+
+                    const account = data.account;
+                    const row = document.getElementById(`account-row-${account.id}`);
+                    if (row) {
+                        row.querySelector('.account-name').textContent = account.name;
+                        row.querySelector('.account-type').textContent = account.type;
+                        row.querySelector('.account-balance').textContent = `Ksh. ${account.balance}`;
+                        row.querySelector('.account-updated').textContent = account.last_updated;
+                    }
+
+                    document.getElementById('total-balance').textContent = `Ksh. ${data.total_balance}`;
+                    document.getElementById('accessible-balance').textContent = `Ksh. ${data.accessible_balance}`;
+
+                    const modal = bootstrap.Modal.getInstance(form.closest('.modal'));
+                    if (modal) modal.hide();
+                } catch (requestError) {
+                    error.textContent = requestError.message;
+                    error.classList.remove('d-none');
+                } finally {
+                    submitButton.disabled = false;
+                }
+            });
+        });
+
         // Find all alert banners on the page
         const alerts = document.querySelectorAll('.alert');
 

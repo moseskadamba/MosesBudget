@@ -34,6 +34,85 @@ class AccountBalanceDashboardTests(TestCase):
 		self.assertContains(response, 'Accessible Money')
 
 
+class AccountBalanceAjaxEditTests(TestCase):
+	def setUp(self):
+		self.user = get_user_model().objects.create_user(username='account-edit-user', password='test-pass')
+		self.client.force_login(self.user)
+		self.account = AccountBalance.objects.create(
+			user=self.user,
+			account_name='Checking',
+			account_type='bank',
+			balance='125.50',
+		)
+		AccountBalance.objects.create(
+			user=self.user,
+			account_name='Job Funds',
+			account_type='jobs',
+			balance='75.25',
+		)
+		self.url = reverse('expenses:edit_account_balance', args=[self.account.pk])
+
+	def test_ajax_edit_returns_updated_account_and_balance_totals(self):
+		response = self.client.post(
+			self.url,
+			{
+				'account_name': 'Updated Checking',
+				'account_type': 'bank',
+				'balance': '200.00',
+				'notes': '',
+			},
+			HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.json()['status'], 'success')
+		self.assertEqual(response.json()['account']['name'], 'Updated Checking')
+		self.assertEqual(response.json()['total_balance'], '275.25')
+		self.assertEqual(response.json()['accessible_balance'], '200.00')
+		self.account.refresh_from_db()
+		self.assertEqual(self.account.account_name, 'Updated Checking')
+		self.assertEqual(str(self.account.balance), '200.00')
+
+	def test_ajax_edit_returns_validation_error_without_saving(self):
+		response = self.client.post(
+			self.url,
+			{
+				'account_name': '',
+				'account_type': 'bank',
+				'balance': '125.50',
+				'notes': '',
+			},
+			HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+		)
+
+		self.assertEqual(response.status_code, 400)
+		self.assertEqual(response.json()['status'], 'error')
+		self.account.refresh_from_db()
+		self.assertEqual(self.account.account_name, 'Checking')
+
+
+class DailyLedgerPaginationTests(TestCase):
+	def setUp(self):
+		self.user = get_user_model().objects.create_user(username='ledger-user', password='test-pass')
+		self.client.force_login(self.user)
+		self.url = reverse('expenses:daily_ledger')
+
+	def test_ledger_accepts_supported_page_sizes(self):
+		for page_size in (10, 20, 50, 100):
+			with self.subTest(page_size=page_size):
+				response = self.client.get(self.url, {'per_page': page_size})
+
+				self.assertEqual(response.status_code, 200)
+				self.assertEqual(response.context['ledger_data'].paginator.per_page, page_size)
+				self.assertContains(response, f'<option value="{page_size}" selected>')
+
+	def test_ledger_uses_default_page_size_for_invalid_selection(self):
+		response = self.client.get(self.url, {'per_page': 'invalid'})
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.context['ledger_data'].paginator.per_page, 10)
+
+
 class ExpenseAmountSortingTests(TestCase):
 	def setUp(self):
 		self.user = get_user_model().objects.create_user(username='sort-user', password='test-pass')
